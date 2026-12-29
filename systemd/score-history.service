@@ -1,0 +1,16 @@
+[Unit]
+Description=Score History: record a snapshot of every MuseScore save
+# The code and the scores both live on /mnt/files.
+RequiresMountsFor=/mnt/files
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/score-history watch
+Restart=on-failure
+RestartSec=10
+# Polling is light; keep it out of the way of MuseScore.
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=default.target

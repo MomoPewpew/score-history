@@ -1,0 +1,5 @@
+application/musescore/stafflist
+TARGETS
+MULTIPLE
+TIMESTAMP
+SAVE_TARGETS

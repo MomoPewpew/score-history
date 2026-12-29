@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Output of tools and manual tests (the real data lives in ~/.local/share and ~/.cache)
+*.mid
+*.ogg
+*.wav
+*.flac
+*.mp3
+/out/
