@@ -48,10 +48,11 @@ In MuseScore, select some bars (one or more staves) and run
 **Plugins → Score History**. The window lists every version of those bars,
 oldest first; arrow keys step through them.
 
-- **Compare with now** shows the current bars under the selected version.
-- **▶ Play** (Space), top right, plays the selected version. The first press
-  takes about 5 seconds while the sound is made; to hear the current bars,
-  select the last version.
+- **Compare with now** (on by default) shows the current bars under the
+  selected version.
+- **▶ Play** (Space), top right, plays the selected version; with *Compare
+  with now* on, the Now view has its own ▶ Play for the current bars. The
+  first press takes about 5 seconds while the sound is made.
 - **Star** and **Name** mark versions worth finding again.
 - **Copy this version** puts the bars on the clipboard. Click the first bar in
   MuseScore and press Ctrl+V; Ctrl+Z undoes it. If the paste will cut ties,

@@ -214,6 +214,7 @@ class HistoryWindow(Gtk.Window):
         self.sounder = Sounder(self.renderer.objects, sel.staves, self.on_sound)
         self.player = None
         self.playing: Entry | None = None
+        self.playing_slot: str | None = None  # "version" or "now": which button
         if Gst is not None:
             self.player = Gst.ElementFactory.make("playbin", "player")
         if self.player is not None:
@@ -245,23 +246,20 @@ class HistoryWindow(Gtk.Window):
         top = Gtk.Box(spacing=6)
         self.details = Gtk.Label(xalign=0, wrap=True, selectable=True)
         top.pack_start(self.details, True, True, 0)
-        self.play_button = Gtk.Button(label="▶ Play", valign=Gtk.Align.START)
-        self.play_button.set_tooltip_text("Play this version (Space)")
-        self.play_button.connect("clicked", self.on_play)
-        self.play_button.set_sensitive(self.player is not None)
-        top.pack_end(self.play_button, False, False, 0)
-        self.play_status = Gtk.Label(xalign=1, valign=Gtk.Align.START, margin_top=6)
-        self.play_status.get_style_context().add_class("dim-label")
-        top.pack_end(self.play_status, False, False, 6)
+        self.play_controls: dict[str, tuple[Gtk.Button, Gtk.Label]] = {}
+        self.add_play_control(top, "version", "Play this version (Space)")
         right.pack_start(top, False, False, 0)
 
         pics = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.picture = self.make_picture()
         pics.pack_start(self.picture[0], False, False, 0)
-        self.now_label = Gtk.Label(xalign=0)
+        self.now_row = Gtk.Box(spacing=6)
+        self.now_label = Gtk.Label(xalign=0, valign=Gtk.Align.CENTER)
         self.now_label.set_markup(f"<b>Now</b> (version {self.current.number}, last save)")
+        self.now_row.pack_start(self.now_label, True, True, 0)
+        self.add_play_control(self.now_row, "now", "Play the bars as they are now")
         self.now_picture = self.make_picture()
-        pics.pack_start(self.now_label, False, False, 6)
+        pics.pack_start(self.now_row, False, False, 6)
         pics.pack_start(self.now_picture[0], False, False, 0)
         scroller = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
         scroller.add(pics)
@@ -278,7 +276,7 @@ class HistoryWindow(Gtk.Window):
         self.name.connect("focus-out-event", lambda *_: self.on_name(self.name) or False)
         actions.pack_start(self.name, False, False, 0)
         self.compare = Gtk.CheckButton(label="Compare with now", active=True)
-        self.compare.connect("toggled", lambda *_: self.show_entry(self.selected))
+        self.compare.connect("toggled", self.on_compare)
         actions.pack_start(self.compare, False, False, 12)
         copy = Gtk.Button(label="Copy this version")
         copy.set_tooltip_text("Put these bars on the clipboard; paste them in MuseScore with Ctrl+V")
@@ -412,14 +410,35 @@ class HistoryWindow(Gtk.Window):
                 self.stop_playing()
             self.show_entry(row.entry)
 
+    def on_compare(self, button) -> None:
+        if not button.get_active() and self.playing_slot == "now":
+            self.stop_playing()
+        self.show_entry(self.selected)
+
     # Playback
 
-    def on_play(self, _button=None) -> None:
-        if self.playing is not None:
-            self.stop_playing()
+    def add_play_control(self, box: Gtk.Box, slot: str, tip: str) -> None:
+        """A play button with a status label to its left, at the end of `box`."""
+        button = Gtk.Button(label="▶ Play", valign=Gtk.Align.START)
+        button.set_tooltip_text(tip)
+        button.connect("clicked", lambda _b: self.on_play(slot))
+        button.set_sensitive(self.player is not None)
+        box.pack_end(button, False, False, 0)
+        status = Gtk.Label(xalign=1, valign=Gtk.Align.CENTER)
+        status.get_style_context().add_class("dim-label")
+        box.pack_end(status, False, False, 6)
+        self.play_controls[slot] = (button, status)
+
+    def on_play(self, slot: str = "version") -> None:
+        """Play the selected version ("version") or the current bars ("now");
+        the same button again stops, the other switches."""
+        was = self.playing_slot
+        self.stop_playing()
+        if was == slot:
             return
-        self.playing = self.selected
-        self.play_button.set_label("■ Stop")
+        self.playing_slot = slot
+        self.playing = self.selected if slot == "version" else self.current
+        self.play_controls[slot][0].set_label("■ Stop")
         # This one first, then every other version, for stepping through.
         self.sounder.request_all([self.playing])
         self.sounder.request_all([x for x in reversed(self.entries) if x.number])
@@ -427,19 +446,20 @@ class HistoryWindow(Gtk.Window):
 
     def start_playing(self) -> None:
         e = self.playing
+        _, status = self.play_controls[self.playing_slot]
         if e.sound_error:
             self.stop_playing()
-            self.play_status.set_text("Couldn’t make the sound")
-            self.play_status.set_tooltip_text(e.sound_error)
+            status.set_text("Couldn’t make the sound")
+            status.set_tooltip_text(e.sound_error)
             return
         if e.sound is None:
-            self.play_status.set_text("Preparing sound…")
+            status.set_text("Preparing sound…")
             return  # on_sound calls again
         self.player.set_state(Gst.State.NULL)
         self.player.set_property("uri", e.sound.as_uri())
         self.player.set_state(Gst.State.PLAYING)
-        self.play_status.set_text("Playing…")
-        self.play_status.set_tooltip_text(None)
+        status.set_text("Playing…")
+        status.set_tooltip_text(None)
 
     def on_sound(self, e: Entry) -> bool:
         if e is self.playing:
@@ -452,15 +472,18 @@ class HistoryWindow(Gtk.Window):
     def on_play_error(self, _bus, message) -> None:
         err, _ = message.parse_error()
         log.error("playback failed: %s", err)
+        slot = self.playing_slot or "version"
         self.stop_playing()
-        self.play_status.set_text(f"Playback failed: {err.message}")
+        self.play_controls[slot][1].set_text(f"Playback failed: {err.message}")
 
     def stop_playing(self) -> None:
         self.playing = None
+        self.playing_slot = None
         if self.player is not None:
             self.player.set_state(Gst.State.NULL)
-        self.play_button.set_label("▶ Play")
-        self.play_status.set_text("")
+        for button, status in self.play_controls.values():
+            button.set_label("▶ Play")
+            status.set_text("")
 
     def show_entry(self, e: Entry) -> None:
         self.selected = e
@@ -486,7 +509,7 @@ class HistoryWindow(Gtk.Window):
         self.details.set_markup("\n".join(lines))
         self.set_picture(self.picture, e)
         comparing = self.compare.get_active() and e is not self.current
-        self.now_label.set_visible(comparing)
+        self.now_row.set_visible(comparing)
         self.now_picture[0].set_visible(comparing)
         if comparing:
             self.set_picture(self.now_picture, self.current)
@@ -675,8 +698,10 @@ class HistoryWindow(Gtk.Window):
             self.close()
             return True
         elif event.keyval == Gdk.KEY_space:
-            if self.player is not None:
-                self.on_play()
+            if self.playing is not None:
+                self.stop_playing()
+            elif self.player is not None:
+                self.on_play("version")
             return True
         else:
             return False
