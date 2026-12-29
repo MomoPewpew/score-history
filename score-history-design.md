@@ -1,6 +1,6 @@
 # Score History for MuseScore: design plan
 
-Status: phase 1 (watcher) done and running as of 2026-12-29: three quick real saves a second apart gave three valid snapshots. Phase 2 (experiments) done the same day: all four questions answered, see `phase2-experiments.md`. Phase 3 (core) built the same day: `score-history versions`. Phase 4 (preview), phase 5 (window and plugin) and phase 6 (restore) built the same day. Phase 6 round trip confirmed the same day: after pasting version 1 back and redoing what the copy message listed, the whole score (#159) matches the original (#151) bar for bar, and bars 40-44 show as "same as 1". Phase 7 (playback) built the same day: checked against MIDI exports of full scores, waiting on a listening test. Written 2026-12-28 against MuseScore 4.7.8 on Linux.
+Status: phase 1 (watcher) done and running as of 2026-12-29: three quick real saves a second apart gave three valid snapshots. Phase 2 (experiments) done the same day: all four questions answered, see `phase2-experiments.md`. Phase 3 (core) built the same day: `score-history versions`. Phase 4 (preview), phase 5 (window and plugin) and phase 6 (restore) built the same day. Phase 6 round trip confirmed the same day: after pasting version 1 back and redoing what the copy message listed, the whole score (#159) matches the original (#151) bar for bar, and bars 40-44 show as "same as 1". Phase 7 (playback) done the same day: checked against MIDI exports of full scores and confirmed by listening. Written 2026-12-28 against MuseScore 4.7.8 on Linux.
 
 ## Goal
 
@@ -193,13 +193,13 @@ Work on copies, never on real scores.
 
 | Phase | Deliverable | Done when |
 |---|---|---|
-| **7. Playback** | Play button for each version in the history window | An old version and the current one can be played back to back. Built 2026-12-29, waiting on a listening test. |
+| **7. Playback** | Play button for each version in the history window | An old version and the current one can be played back to back. Done 2026-12-29 (each played on its own, by choice). |
 
 Approach to work out then: export the excerpt score built for previews to audio with the same command line (for example `-o out.mp3`), cache it by excerpt hash like the images, and play it in the window. Check render time and whether MuseScore's sounds load in offscreen mode.
 
 **Built (2026-12-29):**
 - MuseScore exports audio offscreen with the score's own sounds (Muse Sounds piano in the ID test). A batch of excerpts in one `-j` run costs about the same as one: 30 short excerpts in under 5 s.
-- The window: **▶ Play** (Space) plays the selected version, then now when comparing, with a short pause between. Sound is made when Play is first pressed (selected and now first, then all others), as OGG, cached by the excerpt's own score XML (not the version key: the sound depends on tempo and dynamics set outside the bars). Played with GStreamer.
+- The window: **▶ Play** (Space), at the top right beside the version header, plays the selected version only (playing now after it automatically was dropped at the user's request; select the last version to hear now). Sound is made when Play is first pressed (selected and now first, then all others), as OGG, cached by the excerpt's own score XML (not the version key: the sound depends on tempo and dynamics set outside the bars). Played with GStreamer.
 - The audio excerpt (`audio.prepare_audio`, `build_excerpt(audio=True)`) differs from the drawn one. Found by comparing MIDI exports of excerpts with the full score (`tools/check_audio.py`):
   - Tempo and dynamic in force at the first bar are put in. A hairpin with no dynamic at its end moves the level one step, as MuseScore plays it.
   - Octave lines, hairpins and other lines running in or out are cut at the edges rather than dropped (a dropped 8va put a note an octave low). A line ending at the last bar line needs a new end too: its end mark sits in the next bar.

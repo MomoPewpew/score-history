@@ -213,7 +213,7 @@ class HistoryWindow(Gtk.Window):
 
         self.sounder = Sounder(self.renderer.objects, sel.staves, self.on_sound)
         self.player = None
-        self.play_queue: list[Entry] = []
+        self.playing: Entry | None = None
         if Gst is not None:
             self.player = Gst.ElementFactory.make("playbin", "player")
         if self.player is not None:
@@ -241,8 +241,19 @@ class HistoryWindow(Gtk.Window):
 
         # Right: details, preview(s), actions.
         right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
+        # The version header, with playback on the right of its first line.
+        top = Gtk.Box(spacing=6)
         self.details = Gtk.Label(xalign=0, wrap=True, selectable=True)
-        right.pack_start(self.details, False, False, 0)
+        top.pack_start(self.details, True, True, 0)
+        self.play_button = Gtk.Button(label="▶ Play", valign=Gtk.Align.START)
+        self.play_button.set_tooltip_text("Play this version (Space)")
+        self.play_button.connect("clicked", self.on_play)
+        self.play_button.set_sensitive(self.player is not None)
+        top.pack_end(self.play_button, False, False, 0)
+        self.play_status = Gtk.Label(xalign=1, valign=Gtk.Align.START, margin_top=6)
+        self.play_status.get_style_context().add_class("dim-label")
+        top.pack_end(self.play_status, False, False, 6)
+        right.pack_start(top, False, False, 0)
 
         pics = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.picture = self.make_picture()
@@ -269,15 +280,6 @@ class HistoryWindow(Gtk.Window):
         self.compare = Gtk.CheckButton(label="Compare with now", active=True)
         self.compare.connect("toggled", lambda *_: self.show_entry(self.selected))
         actions.pack_start(self.compare, False, False, 12)
-        self.play_button = Gtk.Button(label="▶ Play")
-        self.play_button.set_tooltip_text(
-            "Play these bars (Space). With Compare on: this version, then now.")
-        self.play_button.connect("clicked", self.on_play)
-        self.play_button.set_sensitive(self.player is not None)
-        actions.pack_start(self.play_button, False, False, 0)
-        self.play_status = Gtk.Label(xalign=0)
-        self.play_status.get_style_context().add_class("dim-label")
-        actions.pack_start(self.play_status, False, False, 6)
         copy = Gtk.Button(label="Copy this version")
         copy.set_tooltip_text("Put these bars on the clipboard; paste them in MuseScore with Ctrl+V")
         copy.get_style_context().add_class("suggested-action")
@@ -413,54 +415,39 @@ class HistoryWindow(Gtk.Window):
     # Playback
 
     def on_play(self, _button=None) -> None:
-        if self.play_queue:
+        if self.playing is not None:
             self.stop_playing()
             return
-        e = self.selected
-        self.play_queue = [e]
-        if self.compare.get_active() and e is not self.current:
-            self.play_queue.append(self.current)
+        self.playing = self.selected
         self.play_button.set_label("■ Stop")
-        # These first, then every other version, for stepping through.
-        self.sounder.request_all(self.play_queue)
+        # This one first, then every other version, for stepping through.
+        self.sounder.request_all([self.playing])
         self.sounder.request_all([x for x in reversed(self.entries) if x.number])
-        self.play_next()
+        self.start_playing()
 
-    def play_next(self) -> bool:
-        if not self.play_queue:
-            self.stop_playing()
-            return False
-        e = self.play_queue[0]
-        who = "now" if e is self.current else f"version {e.number}"
+    def start_playing(self) -> None:
+        e = self.playing
         if e.sound_error:
             self.stop_playing()
-            self.play_status.set_text(f"Couldn’t make sound for {who}")
+            self.play_status.set_text("Couldn’t make the sound")
             self.play_status.set_tooltip_text(e.sound_error)
-            return False
+            return
         if e.sound is None:
             self.play_status.set_text("Preparing sound…")
-            return False  # on_sound calls again
+            return  # on_sound calls again
         self.player.set_state(Gst.State.NULL)
         self.player.set_property("uri", e.sound.as_uri())
         self.player.set_state(Gst.State.PLAYING)
-        self.play_status.set_text(f"Playing {who}…")
+        self.play_status.set_text("Playing…")
         self.play_status.set_tooltip_text(None)
-        return False
 
     def on_sound(self, e: Entry) -> bool:
-        if self.play_queue and self.play_queue[0] is e:
-            self.play_next()
+        if e is self.playing:
+            self.start_playing()
         return False
 
     def on_played(self, _bus, _message) -> None:
-        self.player.set_state(Gst.State.NULL)
-        if self.play_queue:
-            self.play_queue.pop(0)
-        if self.play_queue:
-            self.play_status.set_text("")
-            GLib.timeout_add(700, self.play_next)  # a breath between the two
-        else:
-            self.stop_playing()
+        self.stop_playing()
 
     def on_play_error(self, _bus, message) -> None:
         err, _ = message.parse_error()
@@ -469,7 +456,7 @@ class HistoryWindow(Gtk.Window):
         self.play_status.set_text(f"Playback failed: {err.message}")
 
     def stop_playing(self) -> None:
-        self.play_queue = []
+        self.playing = None
         if self.player is not None:
             self.player.set_state(Gst.State.NULL)
         self.play_button.set_label("▶ Play")
